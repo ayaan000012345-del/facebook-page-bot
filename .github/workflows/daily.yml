@@ -1,0 +1,42 @@
+name: daily-video
+on:
+  schedule:
+    - cron: "17 13 * * *"   # UTC 13:17 = Bangladesh 7:17 PM
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: bot
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core libraqm0 libfribidi0
+      - run: pip install requests pillow
+      - run: python bot.py daily
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+          AUTO_PUBLISH: ${{ vars.AUTO_PUBLISH }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: video
+          path: out/
+          if-no-files-found: ignore
+          retention-days: 3
+      - name: save history and report
+        if: always()
+        run: |
+          git config user.name bot
+          git config user.email bot@users.noreply.github.com
+          mkdir -p data reports
+          git add data reports
+          git diff --cached --quiet || (git commit -m "daily report" && git pull --rebase && git push)
